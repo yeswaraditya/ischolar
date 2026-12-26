@@ -1,0 +1,2 @@
+# evaluate.py uses only the Python standard library (sys, json).
+# No third-party packages are required.

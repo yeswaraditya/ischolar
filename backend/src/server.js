@@ -3,6 +3,8 @@ import mongoose from 'mongoose';
 import cors from 'cors';
 import 'dotenv/config';
 import { spawn } from 'child_process';
+import path from 'path';
+import { fileURLToPath } from 'url';
 
 // Import your models and services
 import Application from './models/Application.js';
@@ -12,6 +14,9 @@ import { createProposalOnChain } from './services/aptosService.js';
 
 const app = express();
 const port = process.env.PORT || 3001;
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const pythonScriptPath = path.resolve(__dirname, '../../ai-engine/scripts/evaluate.py');
 
 // --- Middleware ---
 app.use(cors());
@@ -47,13 +52,30 @@ app.post('/api/applications', authMiddleware, (req, res) => {
 
     // --- All Python script logic now lives INSIDE this route handler ---
 
-    // 1. Start the Python script
-    const pythonScriptPath = '../ai-engine/scripts/evaluate.py';
+    // 1. Start the Python script using a module-relative path
     const pythonProcess = spawn('python3', [pythonScriptPath]);
+    let responded = false;
+
+    const sendError = (status, message) => {
+        if (responded || res.headersSent) return;
+        responded = true;
+        res.status(status).json({ message });
+    };
+
+    pythonProcess.on('error', (err) => {
+        console.error('Failed to start Python evaluation script:', err);
+        sendError(500, 'Failed to start AI evaluation.');
+    });
 
     // 2. Send data to the script
-    pythonProcess.stdin.write(JSON.stringify({ title, description }));
-    pythonProcess.stdin.end();
+    try {
+        pythonProcess.stdin.write(JSON.stringify({ title, description }));
+        pythonProcess.stdin.end();
+    } catch (err) {
+        console.error('Failed to send application data to Python evaluation script:', err);
+        sendError(500, 'Failed to start AI evaluation.');
+        return;
+    }
 
     let evaluationResult = '';
     pythonProcess.stdout.on('data', (data) => {
@@ -62,6 +84,7 @@ app.post('/api/applications', authMiddleware, (req, res) => {
 
     // 3. Listen for the script to finish
     pythonProcess.on('close', async (code) => {
+        if (responded || res.headersSent) return;
         console.log(`Python script exited with code ${code}`);
         try {
             const evaluation = JSON.parse(evaluationResult);
@@ -75,7 +98,7 @@ app.post('/api/applications', authMiddleware, (req, res) => {
                 );
 
                 if (!blockchainResult.success) {
-                    return res.status(500).json({ message: 'Failed to register proposal on-chain.' });
+                    return sendError(500, 'Failed to register proposal on-chain.');
                 }
 
                 const newApplication = new Application({
@@ -90,12 +113,14 @@ app.post('/api/applications', authMiddleware, (req, res) => {
                 
                 await newApplication.save();
 
+                responded = true;
                 res.status(201).json({
                     message: 'Application passed AI screening and is now pending vote!',
                     data: newApplication
                 });
 
             } else {
+                responded = true;
                 res.status(200).json({
                     message: 'Application did not pass initial AI screening.',
                     ai_evaluation: evaluation
@@ -103,7 +128,7 @@ app.post('/api/applications', authMiddleware, (req, res) => {
             }
         } catch (e) {
             console.error("Error processing application after AI evaluation:", e);
-            res.status(500).json({ message: 'Error processing application.' });
+            sendError(500, 'Error processing application.');
         }
     });
 });

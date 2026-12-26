@@ -2,18 +2,43 @@ import { Aptos, AptosConfig, Network, Account, Ed25519PrivateKey } from "@aptos-
 import 'dotenv/config';
 
 const APTOS_NETWORK = process.env.APTOS_NETWORK || Network.LOCAL;
-const SERVER_PRIVATE_KEY = process.env.SERVER_WALLET_PRIVATE_KEY;
 
 const aptosConfig = new AptosConfig({ network: APTOS_NETWORK });
 const aptos = new Aptos(aptosConfig);
 
-const privateKey = new Ed25519PrivateKey(SERVER_PRIVATE_KEY);
-const serverAccount = Account.fromPrivateKey({ privateKey });
-const MODULE_ADDRESS = serverAccount.accountAddress.toString();
+let serverAccount = null;
+let moduleAddress = null;
+
+const getServerAccount = () => {
+    if (serverAccount && moduleAddress) {
+        return { serverAccount, moduleAddress };
+    }
+
+    const serverPrivateKey = process.env.SERVER_WALLET_PRIVATE_KEY;
+    if (!serverPrivateKey) {
+        throw new Error(
+            'SERVER_WALLET_PRIVATE_KEY is not set. Aptos on-chain operations require a server wallet private key.'
+        );
+    }
+
+    const privateKey = new Ed25519PrivateKey(serverPrivateKey);
+    serverAccount = Account.fromPrivateKey({ privateKey });
+    moduleAddress = serverAccount.accountAddress.toString();
+    return { serverAccount, moduleAddress };
+};
 
 export const createProposalOnChain = async (applicant, requestedAmount, description) => {
+    let account;
+    let MODULE_ADDRESS;
+    try {
+        ({ serverAccount: account, moduleAddress: MODULE_ADDRESS } = getServerAccount());
+    } catch (error) {
+        console.error("Aptos server wallet is not configured:", error.message);
+        return { success: false, error };
+    }
+
     const transaction = await aptos.transaction.build.simple({
-        sender: serverAccount.accountAddress,
+        sender: account.accountAddress,
         data: {
             function: `${MODULE_ADDRESS}::aidefund::create_proposal`,
             functionArguments: [
@@ -26,7 +51,7 @@ export const createProposalOnChain = async (applicant, requestedAmount, descript
 
     try {
         const committedTx = await aptos.signAndSubmitTransaction({
-            signer: serverAccount,
+            signer: account,
             transaction,
         });
 

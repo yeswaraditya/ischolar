@@ -1,7 +1,8 @@
-// In frontend/src/components/ProposalList.jsx
-import React, { useState, useEffect } from 'react'; // <-- ADD THIS LINE
+import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { voteOnProposal, tallyVotesOnChain } from '../services/wallet';
+
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001/api';
 
 function ProposalList() {
     const [proposals, setProposals] = useState([]);
@@ -11,7 +12,7 @@ function ProposalList() {
     const fetchProposals = async () => {
         setIsLoading(true);
         try {
-            const response = await axios.get('http://localhost:3001/api/applications/shortlisted');
+            const response = await axios.get(`${API_URL}/applications/shortlisted`);
             setProposals(response.data);
         } catch (error) {
             console.error("Failed to fetch proposals", error);
@@ -69,9 +70,9 @@ function ProposalList() {
                                 <span className="ml-2 text-gray-300">Novelty - {p.aiEvaluation.novelty}, Feasibility - {p.aiEvaluation.feasibility}</span>
                             </div>
                             <div className="vote-buttons flex space-x-4">
-                                <button onClick={() => handleVote(p._id, true)} className="flex-1 py-2 bg-green-600 hover:bg-green-700 rounded font-bold">Vote For</button>
-                                <button onClick={() => handleVote(p._id, false)} className="flex-1 py-2 bg-red-600 hover:bg-red-700 rounded font-bold">Vote Against</button>
-                                <button onClick={() => handleTally(p._id)} className="flex-1 py-2 bg-gray-600 hover:bg-gray-700 rounded font-bold">Tally Votes</button>
+                                <button onClick={() => handleVote(p.onChainId, true)} className="flex-1 py-2 bg-green-600 hover:bg-green-700 rounded font-bold">Vote For</button>
+                                <button onClick={() => handleVote(p.onChainId, false)} className="flex-1 py-2 bg-red-600 hover:bg-red-700 rounded font-bold">Vote Against</button>
+                                <button onClick={() => handleTally(p.onChainId)} className="flex-1 py-2 bg-gray-600 hover:bg-gray-700 rounded font-bold">Tally Votes</button>
                             </div>
                         </div>
                     ))
