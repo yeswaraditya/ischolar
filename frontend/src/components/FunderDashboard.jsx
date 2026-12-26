@@ -2,7 +2,7 @@ import React, { useState, useEffect, useContext } from 'react';
 import { AuthContext } from '../context/AuthContext';
 import { depositFunds, voteOnProposal } from '../services/wallet.js';
 
-const API_URL = 'http://localhost:3001/api';
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001/api';
 
 const FunderDashboard = () => {
   const { logout, walletAddress, connectAndSetWallet } = useContext(AuthContext);
